@@ -1,0 +1,22 @@
+name: Ошибка
+description: Воспроизводимое отклонение в работе панели
+labels: [bug]
+body:
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Как воспроизвести
+      description: Шаги и версия/коммит панели. Не публикуйте реквизиты или данные боевой АТС.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Ожидаемое и фактическое поведение
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Обезличенные доказательства
+      description: Время сбоя, состояние источника, безопасные фрагменты сообщений. Уязвимости — по SECURITY.md.

@@ -1,0 +1,24 @@
+name: Задача
+description: Проверяемая задача разработки или обследования
+title: "[TASK-XXX] "
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: Цель и границы
+      description: Что должно измениться и почему? Какие REQ/TASK затронуты?
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Критерии готовности
+      description: Наблюдаемые результаты и необходимые проверки.
+      placeholder: "- [ ] Результат можно проверить следующим способом…"
+    validations:
+      required: true
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Зависимости и ограничения
+      description: Ссылки на задачи, неизвестные данные среды, условия отката. Без секретов.
