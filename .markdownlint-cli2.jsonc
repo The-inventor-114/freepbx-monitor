@@ -1,0 +1,10 @@
+{
+  "config": {
+    "default": true,
+    // Tables and Russian prose are kept readable without a fixed line width.
+    "MD013": false,
+    "MD060": false
+  },
+  "globs": ["**/*.md", ".github/**/*.md"],
+  "ignores": ["node_modules/**", ".venv/**", ".npm-cache/**", ".tools/**", "graphify-out/**"]
+}
