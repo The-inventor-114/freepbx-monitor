@@ -74,12 +74,18 @@ class AMIClient:
         self.serial = 0
         self.events = deque()
         self.bytes_received = 0
+        self.event_counter = 0
+        self.row_versions = {}
+        self.request_starts = {}
+        self.request_ends = {}
 
     @classmethod
     def connect(cls, username, secret):
         client = cls(socket.create_connection(("127.0.0.1", 5038), timeout=3))
         try:
-            client.request("Login", Username=username, Secret=secret, Events="on")
+            # Login can emit FullyBooted on every connection, not only after a restart.
+            client.request("Login", Username=username, Secret=secret, Events="off")
+            client.request("Events", EventMask="on")
         except BaseException:
             client.close()
             raise
@@ -130,9 +136,13 @@ class AMIClient:
         if event is not None:
             if len(self.events) >= 10000:
                 raise AMIError("event_queue_limit")
-            self.events.append(event)
+            self.event_counter += 1
+            self.events.append((self.event_counter, event))
 
     def drain_events(self):
+        return [event for _, event in self.drain_ordered_events()]
+
+    def drain_ordered_events(self):
         events = list(self.events)
         self.events.clear()
         return events
@@ -150,6 +160,9 @@ class AMIClient:
             raise TimeoutError("ami_deadline")
         self.serial += 1
         identifier = f"{self.prefix}-{self.serial}"
+        if action in SNAPSHOTS:
+            self.request_starts[action] = self.event_counter
+            self.row_versions[action] = []
         wire = {"Action": action, "ActionID": identifier, **fields}
         self.connection.sendall(("".join(f"{k}: {v}\r\n" for k, v in wire.items())
                                  + "\r\n").encode())
@@ -169,22 +182,40 @@ class AMIClient:
                 if frame["Response"] == "Error":
                     raise AMIError(f"action_rejected:{action}")
                 if frame["Response"] in ("Success", "Goodbye", "Pong"):
+                    if action in SNAPSHOTS:
+                        self.request_starts[action] = self.event_counter
                     success = True
                     if complete is None:
                         return []
             if matching and success and frame.get("Event") == complete:
+                self.request_ends[action] = self.event_counter
                 return rows
             if matching and frame.get("Event") in accepted:
+                if not success:
+                    raise AMIError("list_before_ack")
                 rows.append(project_event(frame))
+                self.row_versions[action].append(self.event_counter)
             elif frame_id is None:
                 self.queue_event(frame)
         raise AMIError("response_frame_limit")
 
-    def listen(self, seconds=1):
+    def _listen(self, seconds):
         deadline = time.monotonic() + seconds
+        initial_bytes = self.bytes_received
         for _ in range(10000):
             try:
-                self.queue_event(self.read_frame(deadline))
+                frame = self.read_frame(deadline)
+                if self.bytes_received - initial_bytes > 8 * 1024 * 1024:
+                    raise AMIError("event_window_limit")
+                self.queue_event(frame)
             except TimeoutError:
-                return self.drain_events()
+                return
         raise AMIError("event_rate_limit")
+
+    def listen(self, seconds=1):
+        self._listen(seconds)
+        return self.drain_events()
+
+    def listen_ordered(self, seconds=1):
+        self._listen(seconds)
+        return self.drain_ordered_events()

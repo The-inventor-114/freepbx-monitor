@@ -130,3 +130,45 @@ def test_expired_snapshot_deadline_does_not_send_an_extra_action():
     with pytest.raises(TimeoutError):
         ami.request("Ping", deadline=time.monotonic() - 1)
     assert ami.connection.sent == []
+
+
+def test_login_subscribes_after_authentication_to_avoid_fullybooted_loop(monkeypatch):
+    from types import SimpleNamespace
+
+    socket = Socket([frame(Response="Success", ActionID="test-1")
+                     + frame(Response="Success", ActionID="test-2")])
+    monkeypatch.setattr("collector.ami.uuid4", lambda: SimpleNamespace(hex="test"))
+    monkeypatch.setattr("collector.ami.socket.create_connection", lambda *args, **kw: socket)
+    ami = AMIClient.connect("test-user", "synthetic-secret")
+    assert b"Events: off\r\n" in socket.sent[0]
+    assert b"Action: Events\r\n" in socket.sent[1]
+    assert b"EventMask: on\r\n" in socket.sent[1]
+    ami.close()
+
+
+def test_async_event_versions_are_relative_to_each_snapshot_row():
+    wire = (frame(Response="Success", ActionID="test-1")
+            + frame(Event="ExtensionStatus", Context="ext-local", Exten="101", Status="1")
+            + frame(Event="ExtensionStatus", ActionID="test-1", Context="ext-local",
+                    Exten="101", Status="0")
+            + frame(Event="ExtensionStatus", Context="ext-local", Exten="101", Status="8")
+            + frame(Event="ExtensionStateListComplete", ActionID="test-1"))
+    ami = client([wire])
+    assert ami.request("ExtensionStateList")[0]["Status"] == "0"
+    assert ami.request_starts["ExtensionStateList"] == 0
+    assert ami.row_versions["ExtensionStateList"] == [1]
+    events = ami.drain_ordered_events()
+    assert [sequence for sequence, _ in events] == [1, 2]
+
+
+def test_event_window_has_a_wire_budget_even_for_ignored_payloads():
+    noise = frame(Event="Ignored", PrivatePayload="x" * 60000)
+    ami = client([noise] * 141)
+    with pytest.raises(AMIError, match="event_window_limit"):
+        ami.listen_ordered()
+
+
+def test_list_rows_before_acknowledgement_are_rejected():
+    ami = client([frame(Event="ContactList", ActionID="test-1", Endpoint="101")])
+    with pytest.raises(AMIError, match="list_before_ack"):
+        ami.request("PJSIPShowContacts")
