@@ -85,7 +85,8 @@ class EventMirror:
                 if endpoint_row:
                     self._put("PJSIPShowEndpoints", {**endpoint_row, "DeviceState": "Unavailable"})
             return changed
-        if status not in {"Reachable", "Unreachable", "Unqualified", "Unknown", "Updated"}:
+        if status not in {"Reachable", "Unreachable", "Unqualified", "NonQualified",
+                          "Unknown", "Updated"}:
             raise ResyncRequired("unknown_contact_status")
         row["Status"] = old.get("Status", "Unknown") if status == "Updated" else status
         return self._put(action, row)
