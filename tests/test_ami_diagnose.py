@@ -6,6 +6,7 @@ import pytest
 from collector.diagnose import load_credentials, load_inventory, main
 from collector.snapshot import SnapshotError
 from tests.test_ami_monitor import FakeClient
+from tests.test_ami_snapshot import inventory
 
 
 def manager_config(tmp_path):
@@ -49,6 +50,25 @@ def test_invalid_inventory_is_rejected_before_connection(tmp_path, monkeypatch, 
 
 def test_example_is_synthetic_valid_inventory():
     assert len(load_inventory("examples/ami-inventory.example.json").extensions) == 1
+
+
+def test_diagnostic_can_use_automatic_freepbx_source(tmp_path, monkeypatch, capsys):
+    import time
+
+    class Source:
+        observed_at = time.time()
+        unmapped_devices = 0
+
+        def __call__(self):
+            return inventory()
+
+    monkeypatch.setattr("collector.diagnose.InventorySource", Source)
+    monkeypatch.setattr("collector.diagnose.AMIClient.connect", lambda *args: FakeClient())
+    assert main(["--freepbx-inventory", "--manager-config", str(manager_config(tmp_path))]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["extensions"] == 1
+    assert report["unmapped_devices"] == 0
+    assert report["inventory_age_seconds"] < 5
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX file permissions only")

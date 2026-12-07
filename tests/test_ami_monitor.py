@@ -133,6 +133,29 @@ def test_failed_inventory_refresh_invalidates_previous_fresh_result():
     observations = observe(lambda: client, loader, stop=NoWait())
     assert next(observations).status == "fresh"
     assert next(observations).status == "incomplete"
-    assert next(observations).status == "offline"
+    failure = next(observations)
+    assert failure.status == "incomplete"
+    assert failure.reason == "inventory_unavailable"
     observations.close()
     assert client.closed
+
+
+def test_ami_failure_does_not_erase_inventory_observation_time():
+    class Source:
+        observed_at = 1000
+
+        def __call__(self):
+            return inventory()
+
+    client = FakeClient()
+
+    def disconnect(seconds):
+        raise ConnectionError("synthetic disconnect")
+
+    client.listen = disconnect
+    observations = observe(lambda: client, Source(), stop=NoWait())
+    assert next(observations).inventory_observed_at == 1000
+    offline = next(observations)
+    assert offline.status == "offline"
+    assert offline.inventory_observed_at == 1000
+    observations.close()
