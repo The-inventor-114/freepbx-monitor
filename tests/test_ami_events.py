@@ -1,0 +1,112 @@
+import pytest
+
+from collector.events import EventMirror, RestartRequired, ResyncRequired
+from tests.test_ami_snapshot import inventory, rows
+
+
+def mirror(versions=None):
+    values = rows()
+    starts = {action: 0 for action in values}
+    stamps = {action: [0] * len(items) for action, items in values.items()}
+    if versions:
+        stamps.update(versions)
+    return EventMirror(inventory(), values, stamps, starts, sequence=0)
+
+
+def test_busy_ringing_hold_and_idle_update_existing_snapshot():
+    state = mirror()
+    for sequence, status, flags in [(1, "1", ["busy"]), (2, "9", ["busy", "ringing"]),
+                                    (3, "17", ["busy", "held"]), (4, "0", [])]:
+        assert state.apply([(sequence, {"Event": "ExtensionStatus", "Exten": "101",
+                                       "Context": "ext-local", "Status": status})])
+        assert state.result().data.extensions[0].occupancy_flags == flags
+    assert state.result().data.extensions[0].occupancy == "idle"
+
+
+def test_contact_changes_keep_other_contacts_and_removed_is_idempotent():
+    state = mirror()
+    event = {"Event": "ContactStatus", "EndpointName": "phone-a",
+             "URI": "sip:b@example.invalid", "ContactStatus": "Removed"}
+    state.apply([(1, event), (2, event)])
+    assert state.result().data.extensions[0].availability == "unavailable"
+    state.apply([(3, {**event, "URI": "sip:a@example.invalid", "ContactStatus": "Reachable"})])
+    assert state.result().data.extensions[0].availability == "available"
+    state.apply([(4, {**event, "URI": "sip:a@example.invalid", "ContactStatus": "Unqualified"})])
+    assert state.result().data.extensions[0].availability == "unknown"
+
+
+def test_duplicate_channel_events_do_not_drift_counts():
+    state = mirror()
+    state.apply([(1, {"Event": "Newchannel", "Uniqueid": "three"}),
+                 (2, {"Event": "Newchannel", "Uniqueid": "three"})])
+    assert state.result().data.channels == 3
+    state.apply([(3, {"Event": "Hangup", "Uniqueid": "three"}),
+                 (4, {"Event": "Hangup", "Uniqueid": "three"}),
+                 (5, {"Event": "Newchannel", "Uniqueid": "three"})])
+    assert state.result().data.channels == 2
+
+
+def test_event_before_newer_row_does_not_overwrite_snapshot():
+    state = mirror({"ExtensionStateList": [1, 0]})
+    assert not state.apply([(1, {"Event": "ExtensionStatus", "Exten": "101",
+                                "Context": "ext-local", "Status": "0"})])
+    assert state.result().data.extensions[0].occupancy_flags == ["busy", "ringing"]
+    state.apply([(2, {"Event": "ExtensionStatus", "Exten": "101",
+                      "Context": "ext-local", "Status": "0"})])
+    assert state.result().data.extensions[0].occupancy == "idle"
+
+
+def test_unrelated_hint_and_device_events_do_not_reclassify_numbers():
+    state = mirror()
+    assert not state.apply([(1, {"Event": "ExtensionStatus", "Exten": "101",
+                                "Context": "other-context", "Status": "1"}),
+                            (2, {"Event": "DeviceStateChange", "Device": "Custom:DND101",
+                                 "State": "BUSY"})])
+    assert len(state.result().data.extensions) == 1
+
+
+@pytest.mark.parametrize("event", [
+    {"Event": "Registry"}, {"Event": "Reload"}, {"Event": "QueueCallerJoin"},
+    {"Event": "Newchannel"},
+    {"Event": "ExtensionStatus", "Exten": "101", "Status": "1"},
+    {"Event": "PeerStatus", "Peer": "IAX2/peer-a", "PeerStatus": "Registered"},
+    {"Event": "ContactStatus", "EndpointName": "phone-a", "ContactStatus": "Reachable"},
+    {"Event": "ExtensionStatus", "Exten": "101", "Context": "ext-local", "Status": "999"},
+])
+def test_ambiguous_or_malformed_events_invalidate_state(event):
+    state = mirror()
+    with pytest.raises(ResyncRequired):
+        state.apply([(1, event)])
+    with pytest.raises(ResyncRequired):
+        state.result()
+
+
+def test_sequence_gap_or_out_of_order_never_publishes_partial_update():
+    for sequence in [0, 2]:
+        state = mirror()
+        with pytest.raises(ResyncRequired):
+            state.apply([(sequence, {"Event": "Hangup", "Uniqueid": "one"})])
+        with pytest.raises(ResyncRequired):
+            state.result()
+
+
+def test_restart_requires_new_connection():
+    with pytest.raises(RestartRequired):
+        mirror().apply([(1, {"Event": "Shutdown"})])
+    with pytest.raises(ResyncRequired):
+        mirror().apply([(1, {"Event": "FullyBooted"})])
+
+
+def test_iax_reachability_updates_without_claiming_registration():
+    state = mirror()
+    state.apply([(1, {"Event": "PeerStatus", "Peer": "IAX2/peer-a",
+                      "PeerStatus": "Unreachable"})])
+    assert state.result().data.trunks[0].availability == "unavailable"
+    assert state.result().data.trunks[0].registration == "not_required"
+
+
+def test_new_object_during_its_list_requires_resync_when_absence_is_ambiguous():
+    state = mirror()
+    state.ends["CoreShowChannels"] = 1
+    with pytest.raises(ResyncRequired, match="snapshot_absence_race"):
+        state.apply([(1, {"Event": "Newchannel", "Uniqueid": "not-in-snapshot"})])

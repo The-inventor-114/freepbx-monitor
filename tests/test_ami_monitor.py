@@ -63,15 +63,40 @@ class FakeClient:
         self.dirty = dirty
         self.fail = fail
         self.closed = False
+        self.event_counter = 0
+        self.row_versions = {}
+        self.request_starts = {}
+        self.request_ends = {}
+        self.requests = []
 
     def drain_events(self):
         self.drains += 1
         return [{"Event": "ExtensionStatus"}] if self.dirty and self.drains == 2 else []
 
     def request(self, action, **kwargs):
+        self.requests.append(action)
         if self.fail:
             raise ConnectionError("synthetic private payload")
-        return rows()[action]
+        if action == "Ping":
+            return []
+        values = rows()[action]
+        self.request_starts[action] = self.event_counter
+        self.row_versions[action] = [self.event_counter] * len(values)
+        self.request_ends[action] = self.event_counter
+        return values
+
+    def _ordered(self, events):
+        result = []
+        for event in events:
+            self.event_counter += 1
+            result.append((self.event_counter, event))
+        return result
+
+    def drain_ordered_events(self):
+        return self._ordered(self.drain_events())
+
+    def listen_ordered(self, seconds):
+        return self._ordered(self.listen(seconds))
 
     def close(self):
         self.closed = True
@@ -105,7 +130,7 @@ class NoWait:
         return False
 
 
-def test_live_event_invalidates_before_a_new_full_snapshot():
+def test_malformed_live_event_invalidates_before_a_new_full_snapshot():
     client = FakeClient()
     client.listen = lambda seconds: [{"Event": "ExtensionStatus"}]
     observations = observe(lambda: client, inventory, stop=NoWait())

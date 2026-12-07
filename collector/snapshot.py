@@ -86,7 +86,7 @@ def normalize(inventory: Inventory, lists: dict):
     def available(device):
         if device.technology == "IAX2":
             status = peers.get(device.endpoint, {}).get("Status", "")
-            if status.startswith("OK ("):
+            if status.startswith("OK (") or status == "Reachable":
                 return "available"
             return "unavailable" if status == "UNREACHABLE" else "unknown"
         contacts = [row.get("Status") for row in lists["PJSIPShowContacts"]
