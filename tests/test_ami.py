@@ -52,6 +52,23 @@ def test_auth_detail_is_discarded_and_async_events_are_preserved():
                                    "Context": "ext-local", "Status": "1"}]
 
 
+def test_static_contact_id_and_endpoint_aors_survive_allowlist_projection():
+    ami = client([frame(Response="Success", ActionID="test-1")
+                  + frame(Event="EndpointList", ActionID="test-1", ObjectName="trunk-a",
+                          Aor="aor-one,aor-two", Auths="private-auth")
+                  + frame(Event="EndpointListComplete", ActionID="test-1")])
+    assert ami.request("PJSIPShowEndpoints") == [
+        {"Event": "EndpointList", "ObjectName": "trunk-a", "Aor": "aor-one,aor-two"}]
+    ami = client([frame(Response="Success", ActionID="test-1")
+                  + frame(Event="ContactList", ActionID="test-1", Endpoint="",
+                          ObjectName="aor-two@@" + "a" * 32,
+                          Uri="sip:static@example.invalid", Status="Reachable", Secret="private")
+                  + frame(Event="ContactListComplete", ActionID="test-1")])
+    assert ami.request("PJSIPShowContacts") == [{
+        "Event": "ContactList", "ObjectName": "aor-two@@" + "a" * 32, "Endpoint": "",
+        "Uri": "sip:static@example.invalid", "Status": "Reachable"}]
+
+
 def test_wrong_action_id_cannot_complete_request():
     ami = client([frame(Response="Success", ActionID="test-1")
                   + frame(Event="ContactListComplete", ActionID="older")])

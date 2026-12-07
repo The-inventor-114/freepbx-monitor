@@ -12,8 +12,9 @@ from tests.test_ami_snapshot import inventory, rows
 @pytest.mark.parametrize("contact_status, expected_availability", [
     ("Removed", "unavailable"), ("NonQualified", "unknown"),
 ])
+@pytest.mark.parametrize("static_contact", [False, True])
 def test_snapshot_interleaving_and_live_updates_over_real_socket_without_extra_queries(
-        contact_status, expected_availability):
+        contact_status, expected_availability, static_contact):
     local, remote = socket.socketpair()
     release_hangup = threading.Event()
     finished = threading.Event()
@@ -42,7 +43,14 @@ def test_snapshot_interleaving_and_live_updates_over_real_socket_without_extra_q
                         # Older than the subsequent hint row, so it must not win on replay.
                         wire += frame(Event="ExtensionStatus", Context="ext-local",
                                       Exten="101", Status="1")
-                    for row in rows()[expected]:
+                    values = rows()
+                    values["IAXpeers"][0]["ObjectName"] = "peer-a/private-user"
+                    if static_contact:
+                        values["PJSIPShowEndpoints"][0]["Aor"] = "different-aor"
+                        values["PJSIPShowContacts"] = [{
+                            "Endpoint": "", "ObjectName": "different-aor@@" + "a" * 32,
+                            "Uri": "sip:b@example.invalid", "Status": "Reachable"}]
+                    for row in values[expected]:
                         wire += frame(**{**row, "Event": row.get("Event", events[0]),
                                          "ActionID": identifier})
                     if expected == "ExtensionStateList":

@@ -149,3 +149,51 @@ def test_new_object_during_its_list_requires_resync_when_absence_is_ambiguous():
     state.ends["CoreShowChannels"] = 1
     with pytest.raises(ResyncRequired, match="snapshot_absence_race"):
         state.apply([(1, {"Event": "Newchannel", "Uniqueid": "not-in-snapshot"})])
+
+
+def test_iax_username_snapshot_and_peer_events_use_the_same_identity():
+    values = rows()
+    values["IAXpeers"][0]["ObjectName"] = "peer-a/private-user"
+    stamps = {action: [0] * len(items) for action, items in values.items()}
+    state = EventMirror(inventory(), values, stamps, {action: 0 for action in values}, sequence=0)
+    assert state.result().data.trunks[0].availability == "available"
+    state.apply([(1, {"Event": "PeerStatus", "Peer": "IAX2/peer-a", "PeerStatus": "Unreachable"})])
+    assert state.result().data.trunks[0].availability == "unavailable"
+    state.apply([(2, {"Event": "PeerStatus", "Peer": "IAX2/peer-a", "PeerStatus": "Reachable"})])
+    assert state.result().data.trunks[0].availability == "available"
+
+
+@pytest.mark.parametrize("owner", ["", None])
+def test_static_contact_events_update_existing_aor_row_without_stale_duplicate(owner):
+    values = rows()
+    values["PJSIPShowEndpoints"][0]["Aor"] = "different-aor"
+    contact = {"ObjectName": "different-aor@@" + "a" * 32,
+               "Uri": "sip:static@example.invalid", "Status": "Reachable"}
+    if owner is not None:
+        contact["Endpoint"] = owner
+    values["PJSIPShowContacts"] = [contact]
+    stamps = {action: [0] * len(items) for action, items in values.items()}
+    state = EventMirror(inventory(), values, stamps, {action: 0 for action in values}, sequence=0)
+    event = {"Event": "ContactStatus", "EndpointName": "phone-a", "URI": contact["Uri"]}
+    for sequence, status, expected in [(1, "Unreachable", "unavailable"),
+                                        (2, "NonQualified", "unknown"),
+                                        (3, "Reachable", "available"),
+                                        (4, "Removed", "unavailable"),
+                                        (5, "NonQualified", "unknown"),
+                                        (6, "Reachable", "available")]:
+        state.apply([(sequence, {**event, "ContactStatus": status})])
+        assert state.result().data.extensions[0].availability == expected
+
+
+def test_ambiguous_direct_and_static_contact_requires_snapshot():
+    values = rows()
+    values["PJSIPShowEndpoints"][0]["Aor"] = "different-aor"
+    values["PJSIPShowContacts"].append({"ObjectName": "different-aor@@" + "a" * 32,
+                                       "Uri": "sip:b@example.invalid", "Status": "Reachable"})
+    stamps = {action: [0] * len(items) for action, items in values.items()}
+    state = EventMirror(inventory(), values, stamps, {action: 0 for action in values}, sequence=0)
+    with pytest.raises(ResyncRequired, match="ambiguous_contact_identity"):
+        state.apply([(1, {"Event": "ContactStatus", "EndpointName": "phone-a",
+                          "URI": "sip:b@example.invalid", "ContactStatus": "Unreachable"})])
+    with pytest.raises(ResyncRequired):
+        state.result()

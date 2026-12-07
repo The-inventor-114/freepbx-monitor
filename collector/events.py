@@ -3,6 +3,7 @@
 from copy import deepcopy
 
 from collector.ami import project_event
+from collector.relationships import endpoint_contacts, iax_peer_name
 from collector.snapshot import SnapshotError, normalize
 
 KEYS = {"PJSIPShowEndpoints": ("ObjectName",), "PJSIPShowContacts": ("Endpoint", "Uri"),
@@ -21,6 +22,8 @@ class RestartRequired(ResyncRequired):
 
 def identity(action, row):
     values = tuple(row.get(key, "") for key in KEYS[action])
+    if action == "IAXpeers":
+        values = (iax_peer_name(values[0]),)
     for index, value in enumerate(values):
         empty_endpoint = action == "PJSIPShowContacts" and index == 0
         if not isinstance(value, str) or len(value) > 2048 or (not value and not empty_endpoint):
@@ -76,11 +79,19 @@ class EventMirror:
         if endpoint not in self.endpoints or not uri:
             raise ResyncRequired("unknown_contact_identity")
         action = "PJSIPShowContacts"
-        row = {"Event": "ContactList", "Endpoint": endpoint, "Uri": uri}
-        old = self.tables[action].get(identity(action, row), {})
+        candidates = [row for row in endpoint_contacts(
+            endpoint, self.tables["PJSIPShowEndpoints"].get((endpoint,), {}),
+            self.tables[action].values()) if row.get("Uri") == uri]
+        if len(candidates) > 1:
+            raise ResyncRequired("ambiguous_contact_identity")
+        old = candidates[0] if candidates else {}
+        row = {**old, "Event": "ContactList",
+               "Endpoint": old.get("Endpoint", "") if old else endpoint, "Uri": uri}
         if status == "Removed":
             changed = self._put(action, row, remove=True)
-            if changed and not any(key[0] == endpoint for key in self.tables[action]):
+            if changed and not endpoint_contacts(
+                    endpoint, self.tables["PJSIPShowEndpoints"].get((endpoint,), {}),
+                    self.tables[action].values()):
                 endpoint_row = self.tables["PJSIPShowEndpoints"].get((endpoint,))
                 if endpoint_row:
                     self._put("PJSIPShowEndpoints", {**endpoint_row, "DeviceState": "Unavailable"})
@@ -121,6 +132,7 @@ class EventMirror:
                 raise ResyncRequired("unknown_peer_identity")
             if technology not in {"IAX", "IAX2"}:
                 return False
+            peer = iax_peer_name(peer)
             old = self.tables["IAXpeers"].get((peer,))
             statuses = {"Reachable": "Reachable", "Unreachable": "UNREACHABLE",
                         "Lagged": "LAGGED", "Unknown": "UNKNOWN"}

@@ -57,6 +57,56 @@ def test_no_qualify_or_missing_runtime_endpoint_does_not_mean_available():
     assert normalize(inventory(), values).data.extensions[0].availability == "unknown"
 
 
+def test_iax_peer_with_username_matches_configured_peer():
+    values = rows()
+    values["IAXpeers"][0]["ObjectName"] = "peer-a/private-user"
+    assert normalize(inventory(), values).data.trunks[0].availability == "available"
+
+
+def test_static_contact_without_endpoint_matches_explicit_aor():
+    values = rows()
+    values["PJSIPShowEndpoints"][0]["Aor"] = "different-aor"
+    values["PJSIPShowContacts"] = [{"ObjectName": "different-aor@@" + "a" * 32,
+                                   "Endpoint": "", "Uri": "sip:static@example.invalid",
+                                   "Status": "Reachable"}]
+    assert normalize(inventory(), values).data.extensions[0].availability == "available"
+
+
+@pytest.mark.parametrize("aors, contact_id, owner, expected", [
+    ("different-aor", "different-aor@@" + "a" * 32, "", "available"),
+    ("one, different-aor", "different-aor@@" + "a" * 32, "", "available"),
+    ("different-aor-suffix", "different-aor@@" + "a" * 32, "", "unknown"),
+    ("different-aor", "different-aor@@invalid", "", "unknown"),
+    ("different-aor", "different-aor@@" + "a" * 32, "other-endpoint", "unknown"),
+    ("", "different-aor@@" + "a" * 32, "", "unknown"),
+])
+def test_static_contact_requires_exact_aor_and_no_other_explicit_owner(
+        aors, contact_id, owner, expected):
+    values = rows()
+    values["PJSIPShowEndpoints"][0]["Aor"] = aors
+    values["PJSIPShowContacts"] = [{"ObjectName": contact_id, "Endpoint": owner,
+                                   "Uri": "sip:static@example.invalid", "Status": "Reachable"}]
+    assert normalize(inventory(), values).data.extensions[0].availability == expected
+
+
+@pytest.mark.parametrize("status, expected", [
+    ("Unreachable", "unavailable"), ("NonQualified", "unknown"), ("Unknown", "unknown"),
+])
+def test_static_contact_mapping_preserves_unknown_and_unreachable(status, expected):
+    values = rows()
+    values["PJSIPShowEndpoints"][0]["Aor"] = "different-aor"
+    values["PJSIPShowContacts"] = [{"ObjectName": "different-aor@@" + "a" * 32,
+                                   "Uri": "sip:static@example.invalid", "Status": status}]
+    assert normalize(inventory(), values).data.extensions[0].availability == expected
+
+
+def test_iax_canonical_name_collision_rejects_snapshot():
+    values = rows()
+    values["IAXpeers"] += [{"ObjectName": "peer-a/other-user", "Status": "UNREACHABLE"}]
+    with pytest.raises(SnapshotError, match="invalid_list_identity"):
+        normalize(inventory(), values)
+
+
 def test_not_registered_is_not_inferred_as_not_required():
     config = inventory()
     config.trunks[0].registration_required = True
