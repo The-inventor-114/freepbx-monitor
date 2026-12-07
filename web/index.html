@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FreePBX Monitor · Обзор</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="/">FreePBX <strong>Monitor</strong></a><span class="demo">Демонстрация · вымышленные данные</span></header>
+  <main>
+    <div class="page-heading"><div><p class="eyebrow">ПАНЕЛЬ ОПЕРАТОРА</p><h1>Состояние телефонии</h1><p class="muted">Только наблюдение · тестовая АТС</p></div><span id="clock" class="muted"></span></div>
+    <div id="browser-status" class="notice" role="status">Подключение к панели…</div>
+    <section aria-labelledby="sources-heading">
+      <h2 id="sources-heading">Источники данных</h2>
+      <div id="sources" class="sources"></div>
+    </section>
+    <section aria-labelledby="summary-heading">
+      <h2 id="summary-heading">Сейчас</h2><div id="summary" class="summary"></div>
+    </section>
+    <section aria-labelledby="extensions-heading" class="panel">
+      <div class="section-heading"><h2 id="extensions-heading">Внутренние номера</h2><label>Поиск <input id="search" type="search" placeholder="Номер или имя" autocomplete="off"></label></div>
+      <p id="extensions-warning" class="muted"></p><div id="extensions" class="extensions"><p>Ожидание первого снимка.</p></div>
+    </section>
+    <div class="columns">
+      <section aria-labelledby="trunks-heading" class="panel"><h2 id="trunks-heading">Транки</h2><div id="trunks"></div></section>
+      <section aria-labelledby="queues-heading" class="panel"><h2 id="queues-heading">Очереди</h2><div id="queues"></div></section>
+    </div>
+    <section aria-labelledby="server-heading" class="panel"><h2 id="server-heading">Ресурсы сервера</h2><div id="server" class="summary"></div></section>
+    <footer>Прототип TASK-002 · Нет подключения к FreePBX · История и роли появятся на следующих этапах</footer>
+  </main>
+</body>
+</html>
