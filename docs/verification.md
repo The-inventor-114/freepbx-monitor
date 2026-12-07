@@ -66,6 +66,10 @@ JavaScript и Markdown проверены отдельно. PHP fixtures про�
 Реальные SQL-запросы и READ ONLY проверяются отдельным тестом на синтетической
 MariaDB в CI с PHP 8.2/8.4. Результат конкретного запуска фиксируется после
 его завершения; локально настоящая MariaDB/FreePBX не использовалась.
+В [CI PR #14](https://github.com/The-inventor-114/freepbx-monitor/actions/runs/47811345395)
+подтверждены 81 passed без пропусков на Python 3.11/PHP 8.2 и Python 3.13/PHP 8.4.
+MariaDB integration в обеих средах прошла read-only, mappings, redaction,
+rediscovery и failure checks; Documentation/Ruff/PHP lint также успешны.
 
 ## Проверки целевых серверов
 
