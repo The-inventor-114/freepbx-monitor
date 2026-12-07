@@ -20,6 +20,8 @@ class Extension(Model):
     name: Label
     availability: Literal["available", "unavailable", "unknown"]
     occupancy: Literal["idle", "ringing", "busy", "held", "unknown"]
+    occupancy_flags: list[Literal["busy", "ringing", "held"]] = Field(
+        default_factory=list, max_length=3)
 
 
 class Trunk(Model):

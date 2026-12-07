@@ -34,6 +34,8 @@
 AMI содержит extensions (ID, имя, доступность, занятость), trunks (ID, имя,
 технология, доступность, регистрация, disabled), queues (ID, имя, callers,
 members, available), channels. ОС: cpu_percent, memory_percent, disk_percent.
+У extensions добавлено необязательное occupancy_flags: сочетание busy/ringing/held.
+Оно сохраняет составные hints; отсутствие поля совместимо с прототипом TASK-002.
 Отсутствующее состояние не заменяется нулём. Числовые значения ограничены,
 дубликаты ID и неизвестные поля запрещены. Сервер не возвращает исходный payload
 при ошибке валидации. Схемы определены в backend/models.py.

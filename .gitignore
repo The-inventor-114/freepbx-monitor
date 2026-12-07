@@ -34,3 +34,4 @@ Thumbs.db
 .npm-cache/
 .tools/
 graphify-out/
+*.local.json
