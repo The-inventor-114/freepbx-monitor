@@ -1,13 +1,19 @@
 import socket
 import threading
 
+import pytest
+
 from collector.ami import SNAPSHOTS, AMIClient
 from collector.monitor import ACTIONS, observe
 from tests.test_ami import frame
 from tests.test_ami_snapshot import inventory, rows
 
 
-def test_snapshot_interleaving_and_live_updates_over_real_socket_without_extra_queries():
+@pytest.mark.parametrize("contact_status, expected_availability", [
+    ("Removed", "unavailable"), ("NonQualified", "unknown"),
+])
+def test_snapshot_interleaving_and_live_updates_over_real_socket_without_extra_queries(
+        contact_status, expected_availability):
     local, remote = socket.socketpair()
     release_hangup = threading.Event()
     finished = threading.Event()
@@ -47,7 +53,7 @@ def test_snapshot_interleaving_and_live_updates_over_real_socket_without_extra_q
                 remote.sendall(
                     frame(Event="ExtensionStatus", Context="ext-local", Exten="101", Status="9")
                     + frame(Event="ContactStatus", EndpointName="phone-a",
-                            URI="sip:b@example.invalid", ContactStatus="Removed",
+                            URI="sip:b@example.invalid", ContactStatus=contact_status,
                             Secret="never-echo")
                     + frame(Event="Newchannel", Uniqueid="three")
                     + frame(Event="Newchannel", Uniqueid="three"))
@@ -69,7 +75,7 @@ def test_snapshot_interleaving_and_live_updates_over_real_socket_without_extra_q
         changed = next(observations)
         assert changed.status == "fresh"
         assert changed.snapshot.data.extensions[0].occupancy_flags == ["busy", "ringing"]
-        assert changed.snapshot.data.extensions[0].availability == "unavailable"
+        assert changed.snapshot.data.extensions[0].availability == expected_availability
         assert changed.snapshot.data.channels == 3
         assert changed.observed_at == initial.observed_at
         assert "never-echo" not in changed.snapshot.data.model_dump_json()

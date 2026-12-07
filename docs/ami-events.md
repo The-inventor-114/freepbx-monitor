@@ -11,7 +11,7 @@
 | Событие | Обработка |
 |---|---|
 | ExtensionStatus | Занятость только известного номера в заданном контексте; состояния 9/17 сохраняют комбинации |
-| ContactStatus | Reachable/Unreachable/Unqualified/Unknown, обновление и удаление конкретного EndpointName + URI |
+| ContactStatus | Reachable/Unreachable/Unqualified/NonQualified/Unknown, обновление и удаление конкретного EndpointName + URI |
 | PeerStatus | Reachable/Unreachable/Lagged/Unknown известного IAX peer; регистрация не угадывается |
 | Newchannel | Добавление уникального Uniqueid без повторного увеличения счётчика |
 | Hangup | Удаление Uniqueid; повторы не уменьшают счётчик повторно; завершённый ID не открывается снова |
@@ -21,6 +21,12 @@ Updated у контакта не доказывает достижимость: 
 для нового контакта используется Unknown. Удаление одного контакта не удаляет
 остальные контакты номера. Новые номера автоматически по событиям не создаются:
 для их состава остаётся отдельный авторитетный реестр.
+
+NonQualified — штатная метка CREATED в Asterisk 22. Она принимается без resync,
+но не доказывает достижимость контакта и не означает сама по себе отключённый
+qualify. Для этого контакта доступность неизвестна до подтверждённого статуса;
+другой Reachable-контакт по-прежнему делает номер доступным. Повторная регистрация
+Removed → NonQualified → Reachable не должна давать unknown_contact_status.
 
 ## Порядок и согласование
 
@@ -75,4 +81,5 @@ restart, fallback очередей, неизменность возраста и
 Источники: [ExtensionStatus](https://docs.asterisk.org/Asterisk_22_Documentation/API_Documentation/AMI_Events/ExtensionStatus/),
 [ContactStatus](https://docs.asterisk.org/Asterisk_22_Documentation/API_Documentation/AMI_Events/ContactStatus/),
 [IAX reachability](https://github.com/asterisk/asterisk/blob/22/channels/chan_iax2.c),
+[Contact status labels](https://github.com/asterisk/asterisk/blob/22/res/res_pjsip/pjsip_options.c),
 [Login и FullyBooted](https://github.com/asterisk/asterisk/blob/22/main/manager.c).

@@ -35,6 +35,43 @@ def test_contact_changes_keep_other_contacts_and_removed_is_idempotent():
     assert state.result().data.extensions[0].availability == "unknown"
 
 
+@pytest.mark.parametrize("final_status, expected", [
+    ("Reachable", "available"), ("Unreachable", "unavailable"),
+])
+def test_contact_reregistration_is_unknown_until_qualify_result(final_status, expected):
+    state = mirror()
+    event = {"Event": "ContactStatus", "EndpointName": "phone-a",
+             "URI": "sip:b@example.invalid", "ContactStatus": "Removed"}
+    state.apply([(1, event)])
+    assert state.result().data.extensions[0].availability == "unavailable"
+    state.apply([(2, {**event, "ContactStatus": "NonQualified"})])
+    assert state.result().data.extensions[0].availability == "unknown"
+    assert state.result().data.channels == 2
+    state.apply([(3, {**event, "ContactStatus": final_status})])
+    assert state.result().data.extensions[0].availability == expected
+
+
+@pytest.mark.parametrize("uri, expected", [
+    ("sip:a@example.invalid", "available"), ("sip:b@example.invalid", "unknown"),
+])
+def test_nonqualified_replaces_only_its_contact_reachability(uri, expected):
+    state = mirror()
+    state.apply([(1, {"Event": "ContactStatus", "EndpointName": "phone-a",
+                      "URI": uri, "ContactStatus": "NonQualified"})])
+    assert state.result().data.extensions[0].availability == expected
+    state.apply([(2, {"Event": "ContactStatus", "EndpointName": "phone-a",
+                      "URI": uri, "ContactStatus": "Updated"})])
+    assert state.result().data.extensions[0].availability == expected
+
+
+def test_nonqualified_before_newer_contact_row_does_not_undo_reachability():
+    state = mirror({"PJSIPShowContacts": [0, 1]})
+    assert not state.apply([(1, {"Event": "ContactStatus", "EndpointName": "phone-a",
+                                "URI": "sip:b@example.invalid",
+                                "ContactStatus": "NonQualified"})])
+    assert state.result().data.extensions[0].availability == "available"
+
+
 def test_duplicate_channel_events_do_not_drift_counts():
     state = mirror()
     state.apply([(1, {"Event": "Newchannel", "Uniqueid": "three"}),
@@ -71,6 +108,8 @@ def test_unrelated_hint_and_device_events_do_not_reclassify_numbers():
     {"Event": "ExtensionStatus", "Exten": "101", "Status": "1"},
     {"Event": "PeerStatus", "Peer": "IAX2/peer-a", "PeerStatus": "Registered"},
     {"Event": "ContactStatus", "EndpointName": "phone-a", "ContactStatus": "Reachable"},
+    {"Event": "ContactStatus", "EndpointName": "phone-a", "URI": "sip:a@example.invalid",
+     "ContactStatus": "not-a-status"},
     {"Event": "ExtensionStatus", "Exten": "101", "Context": "ext-local", "Status": "999"},
 ])
 def test_ambiguous_or_malformed_events_invalidate_state(event):
