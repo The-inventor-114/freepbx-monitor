@@ -43,6 +43,8 @@ CI на Linux: Documentation, Python 3.11 и Python 3.13 — success,
 
 Локально на Windows: 57 passed, 2 skipped. Две проверки пропущены только из-за
 POSIX-специфичных прав/symlink/FIFO; они должны выполняться в Linux CI.
+В [Linux CI PR #13](https://github.com/The-inventor-114/freepbx-monitor/actions/runs/47800548267)
+на Python 3.11 и 3.13 подтверждены 59 passed без пропусков, Ruff и Documentation — success.
 Проверены Action/header allowlist, ActionID, фрагментация кадров, лимиты,
 редакция AuthDetail/секретов, контексты hints, несколько контактов,
 отключённые/IP-транки, пустая очередь, malformed counts, invalid inventory,
