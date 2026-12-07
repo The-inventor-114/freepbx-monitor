@@ -6,6 +6,7 @@ from typing import Literal
 from pydantic import Field, model_validator
 
 from backend.models import AmiData, Label, Model
+from collector.relationships import endpoint_contacts, iax_peer_name
 
 
 class Device(Model):
@@ -78,7 +79,8 @@ def normalize(inventory: Inventory, lists: dict):
     if required - lists.keys():
         raise SnapshotError("missing_list")
     endpoints = index_rows(lists["PJSIPShowEndpoints"], "ObjectName")
-    peers = index_rows(lists["IAXpeers"], "ObjectName")
+    peers = index_rows([{**row, "ObjectName": iax_peer_name(row.get("ObjectName"))}
+                        for row in lists["IAXpeers"]], "ObjectName")
     registrations = index_rows(lists["PJSIPShowRegistrationsOutbound"], "ObjectName")
     hints = {(row.get("Context"), row.get("Exten")): row.get("Status")
              for row in lists["ExtensionStateList"]}
@@ -89,8 +91,8 @@ def normalize(inventory: Inventory, lists: dict):
             if status.startswith("OK (") or status == "Reachable":
                 return "available"
             return "unavailable" if status == "UNREACHABLE" else "unknown"
-        contacts = [row.get("Status") for row in lists["PJSIPShowContacts"]
-                    if row.get("Endpoint") == device.endpoint]
+        contacts = [row.get("Status") for row in endpoint_contacts(
+            device.endpoint, endpoints.get(device.endpoint, {}), lists["PJSIPShowContacts"])]
         if "Reachable" in contacts or "Avail" in contacts:
             return "available"
         if contacts:
