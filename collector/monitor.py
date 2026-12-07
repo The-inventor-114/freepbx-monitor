@@ -21,6 +21,8 @@ class Observation:
     status: str
     snapshot: Normalized | None = None
     observed_at: float | None = None
+    inventory_observed_at: float | None = None
+    reason: str | None = None
 
 
 def capture(client, inventory):
@@ -44,7 +46,13 @@ def observe(connect, load_inventory, *, stop=None, resync_seconds=15, retry_seco
         try:
             client = connect()
             while not stop.is_set():
-                observation = capture(client, load_inventory())
+                try:
+                    inventory = load_inventory()
+                except (SnapshotError, OSError, ValidationError):
+                    yield Observation("incomplete", reason="inventory_unavailable")
+                    break
+                observation = capture(client, inventory)
+                observation.inventory_observed_at = getattr(load_inventory, "observed_at", None)
                 yield observation
                 if observation.status == "fresh":
                     backoff = retry_seconds
@@ -55,13 +63,15 @@ def observe(connect, load_inventory, *, stop=None, resync_seconds=15, retry_seco
                 while observation.status == "fresh" and not stop.is_set():
                     events = client.listen(min(1, max(.01, resync_at - time.monotonic())))
                     if events:
-                        yield Observation("incomplete")
+                        yield Observation("incomplete", inventory_observed_at=getattr(
+                            load_inventory, "observed_at", None))
                         break
                     if time.monotonic() >= resync_at:
                         client.request("Ping")
                         break
         except (AMIError, SnapshotError, OSError, ValidationError):
-            yield Observation("offline")
+            yield Observation("offline", inventory_observed_at=getattr(
+                load_inventory, "observed_at", None))
         finally:
             if client is not None:
                 client.close()
