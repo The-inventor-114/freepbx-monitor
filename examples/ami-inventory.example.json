@@ -1,0 +1,20 @@
+{
+  "extensions": [
+    {
+      "id": "101",
+      "name": "Demo reception",
+      "devices": [{"technology": "PJSIP", "endpoint": "phone-a"}],
+      "hint_context": "ext-local"
+    }
+  ],
+  "trunks": [
+    {
+      "id": "trunk-a",
+      "name": "Demo IP trunk",
+      "technology": "IAX2",
+      "endpoint": "peer-a",
+      "disabled": false,
+      "registration_required": false
+    }
+  ]
+}

@@ -14,7 +14,7 @@
 |---|---|---|---|---|---|---|
 | [TASK-001](https://github.com/The-inventor-114/freepbx-monitor/issues/2) | Профиль установки, реестр объектов, подтверждённые источники и матрица AMI прав | REQ-002…004,008 | P0 | todo | Данные среды и доступ по согласованному каналу | Администратор + разработчик |
 | [TASK-002](https://github.com/The-inventor-114/freepbx-monitor/issues/3) | Схема данных и работающий путь тестового снимка до обзора | REQ-001,005,008 | P0 | done | Предложения архитектуры | Разработчик |
-| [TASK-003](https://github.com/The-inventor-114/freepbx-monitor/issues/4) | AMI-адаптер с начальными снимками, событиями и resync | REQ-002,003,005,008 | P0 | todo | TASK-001,002 | Разработчик |
+| [TASK-003](https://github.com/The-inventor-114/freepbx-monitor/issues/4) | AMI-адаптер с начальными снимками, событиями и resync | REQ-002,003,005,008 | P0 | in_progress | TASK-001,002 | Разработчик |
 | [TASK-004](https://github.com/The-inventor-114/freepbx-monitor/issues/5) | Агент ресурсов и проверок служб | REQ-004,005 | P0 | todo | TASK-001,002 | Разработчик |
 | [TASK-005](https://github.com/The-inventor-114/freepbx-monitor/issues/6) | Вход, роли и фильтрация данных | REQ-007,008 | P0 | todo | TASK-002 | Разработчик |
 | [TASK-006](https://github.com/The-inventor-114/freepbx-monitor/issues/7) | Обзор, номера, транки и сервер | REQ-001…005 | P0 | todo | TASK-003…005 | Разработчик |
